@@ -1,0 +1,351 @@
+openapi: 3.1.0
+info:
+  title: Subra Platform API — BlazeAudit
+  version: 1.0.0
+  description: Demo account sign-in, device enrollment, and encrypted backup transfers.
+servers:
+  - url: /v1/blazeaudit
+security:
+  - DeviceCredential: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check API availability
+      security: []
+      responses:
+        '200':
+          description: API is available.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /sessions:
+    post:
+      operationId: signIn
+      summary: Sign in and register an authorized installation
+      description: >-
+        Send the proposed installation credential as a bearer token. The account password
+        authenticates this request. If the installation and credential are already registered
+        and active, a successful sign-in reuses the device slot. Key X is returned only by this route.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SignInRequest' }
+      responses:
+        '200':
+          description: The installation is authorized.
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '409':
+          description: Device limit reached or the installation credential conflicts with an existing enrollment.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnrollmentConflict' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /account:
+    get:
+      operationId: getAccount
+      summary: Read the signed-in account and device usage
+      responses:
+        '200':
+          description: Account details, the current device, and the account key identifier.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AccountDetails' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /backups:
+    get:
+      operationId: listBackups
+      summary: List ready backups for the signed-in account
+      description: Order by snapshot_at descending, then backup UUID descending. The cursor is opaque.
+      parameters:
+        - { name: cursor, in: query, schema: { type: string, minLength: 1, maxLength: 512 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      responses:
+        '200':
+          description: A page of ready backups.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /backups/{backup_id}:
+    parameters:
+      - $ref: '#/components/parameters/BackupId'
+    put:
+      operationId: reserveBackup
+      summary: Reserve an immutable backup upload
+      description: >-
+        The device supplies the backup UUID. Repeat the same metadata to retry.
+        Upload directly to the storage URL using every required header. If storage reports
+        that the object already exists, try finalizing the previously uploaded object.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupReservation' }
+      responses:
+        '200':
+          description: Upload instructions for a pending backup or an existing ready backup.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PendingUpload'
+                  - $ref: '#/components/schemas/ReadyBackup'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '409': { $ref: '#/components/responses/BackupConflict' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /backups/{backup_id}/complete:
+    parameters:
+      - $ref: '#/components/parameters/BackupId'
+    post:
+      operationId: completeBackup
+      summary: Verify the stored object and mark the backup ready
+      description: Check the storage-verified checksum and byte length. Repeated completion returns the ready record.
+      responses:
+        '200':
+          description: Verified backup metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadyBackup' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '404': { $ref: '#/components/responses/BackupNotFound' }
+        '409': { $ref: '#/components/responses/BackupConflict' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /backups/{backup_id}/download:
+    parameters:
+      - $ref: '#/components/parameters/BackupId'
+    post:
+      operationId: authorizeDownload
+      summary: Authorize download of a ready backup
+      description: Check account ownership, Key X identity, and ready state before signing the storage URL.
+      responses:
+        '200':
+          description: Download instructions and metadata to verify the encrypted backup.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupDownload' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '404': { $ref: '#/components/responses/BackupNotFound' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    DeviceCredential:
+      type: http
+      scheme: bearer
+      description: Random 32-byte installation credential encoded as unpadded base64url.
+  parameters:
+    BackupId:
+      name: backup_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Invalid account credentials or missing or invalid device credential.
+      headers:
+        WWW-Authenticate: { schema: { type: string, const: Bearer } }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Inactive:
+      description: Cloud access is inactive for the authenticated account or device.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BackupNotFound:
+      description: Backup unavailable to the authenticated device.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BackupConflict:
+      description: Conflicting metadata, expired reservation, or an incomplete or unverified upload.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    InvalidRequest:
+      description: Request fields are invalid or exceed the permitted limits.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Too many requests or pending uploads.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 }, description: Seconds before retry. }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: API, database, or storage temporarily unavailable.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, const: ok }
+    SignInRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password, installation_id, device_name]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 1024, writeOnly: true }
+        installation_id: { type: string, format: uuid }
+        device_name: { type: string, minLength: 1, maxLength: 120 }
+    AccountSummary:
+      type: object
+      additionalProperties: false
+      required: [id, email, status, active_device_count, max_active_devices]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email, maxLength: 254 }
+        status: { type: string, const: active }
+        active_device_count: { type: integer, minimum: 1 }
+        max_active_devices: { type: integer, minimum: 1 }
+    Device:
+      type: object
+      additionalProperties: false
+      required: [id, installation_id, device_name]
+      properties:
+        id: { type: string, format: uuid }
+        installation_id: { type: string, format: uuid }
+        device_name: { type: string, minLength: 1, maxLength: 120 }
+    KeyIdentity:
+      type: object
+      additionalProperties: false
+      required: [id, fingerprint]
+      properties:
+        id: { type: string, format: uuid }
+        fingerprint: { $ref: '#/components/schemas/Sha256' }
+    EnrollmentKey:
+      type: object
+      additionalProperties: false
+      required: [id, fingerprint, key_x]
+      properties:
+        id: { type: string, format: uuid }
+        fingerprint: { $ref: '#/components/schemas/Sha256' }
+        key_x: { type: string, pattern: '^[0-9a-f]{64}$', description: Sensitive Key X encoded as lowercase hex. }
+    Session:
+      type: object
+      additionalProperties: false
+      required: [account, device, key]
+      properties:
+        account: { $ref: '#/components/schemas/AccountSummary' }
+        device: { $ref: '#/components/schemas/Device' }
+        key: { $ref: '#/components/schemas/EnrollmentKey' }
+    AccountDetails:
+      type: object
+      additionalProperties: false
+      required: [account, device, key]
+      properties:
+        account: { $ref: '#/components/schemas/AccountSummary' }
+        device: { $ref: '#/components/schemas/Device' }
+        key: { $ref: '#/components/schemas/KeyIdentity' }
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    BackupReservation:
+      type: object
+      additionalProperties: false
+      required: [key_id, format_version, snapshot_at, size_bytes, sha256]
+      properties:
+        key_id: { type: string, format: uuid }
+        format_version: { type: integer, const: 2 }
+        snapshot_at: { type: string, format: date-time }
+        size_bytes: { type: integer, minimum: 1, maximum: 5000000000 }
+        sha256: { $ref: '#/components/schemas/Sha256' }
+    ReadyBackup:
+      type: object
+      additionalProperties: false
+      required: [id, key_id, status, format_version, snapshot_at, size_bytes, sha256, ready_at]
+      properties:
+        id: { type: string, format: uuid }
+        key_id: { type: string, format: uuid }
+        status: { type: string, const: ready }
+        format_version: { type: integer, const: 2 }
+        snapshot_at: { type: string, format: date-time }
+        size_bytes: { type: integer, minimum: 1, maximum: 5000000000 }
+        sha256: { $ref: '#/components/schemas/Sha256' }
+        ready_at: { type: string, format: date-time }
+    PendingUpload:
+      type: object
+      additionalProperties: false
+      required: [id, status, upload]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, const: pending }
+        upload: { $ref: '#/components/schemas/Transfer' }
+    BackupPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ReadyBackup' } }
+        next_cursor: { type: [string, 'null'] }
+    BackupDownload:
+      type: object
+      additionalProperties: false
+      required: [backup, key, download]
+      properties:
+        backup: { $ref: '#/components/schemas/ReadyBackup' }
+        key: { $ref: '#/components/schemas/KeyIdentity' }
+        download: { $ref: '#/components/schemas/Transfer' }
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [url, expires_at, required_headers]
+      properties:
+        url: { type: string, format: uri, pattern: '^https://' }
+        expires_at: { type: string, format: date-time }
+        required_headers: { type: object, additionalProperties: { type: string } }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          enum: [invalid_credentials, access_inactive, backup_not_found, backup_conflict,
+                 upload_incomplete, invalid_request, rate_limited, service_unavailable]
+        message: { type: string }
+        request_id: { type: string, format: uuid }
+    EnrollmentConflict:
+      type: object
+      additionalProperties: false
+      required: [code, message, request_id]
+      properties:
+        code: { type: string, enum: [device_limit_reached, installation_conflict] }
+        message: { type: string }
+        request_id: { type: string, format: uuid }
+        active_device_count: { type: integer, minimum: 1 }
+        max_active_devices: { type: integer, minimum: 1 }
+      if:
+        properties:
+          code: { const: device_limit_reached }
+      then:
+        required: [active_device_count, max_active_devices]
