@@ -1,6 +1,6 @@
 # Architecture
 
-Run one FastAPI application behind Caddy on the server. Keep BlazeAudit
+Run one FastAPI application in Docker behind the Ubuntu Caddy service. Keep BlazeAudit
 under `app/products/blazeaudit/`. When another product joins, give it its own
 router, database connection, migrations, and storage policy. Share only
 infrastructure code that the products actually need.
@@ -14,7 +14,8 @@ BlazeAudit desktop -- HTTPS --> Caddy --> Subra Platform API
 BlazeAudit desktop -- short-lived HTTPS URL --> BlazeAudit backup bucket
 ```
 
-One PostgreSQL instance hosts separate databases. The initial database is
+One Ubuntu PostgreSQL instance hosts separate databases and stays available
+when Docker is stopped. The initial database is
 `blazeaudit_db`. The BlazeAudit module owns its Alembic history and the first
 migration uses the [initial SQL schema](../design/blazeaudit/schema.sql).
 The runtime role has the data privileges it
@@ -52,7 +53,7 @@ local/                     # Ignored work notes and fixtures
 ```
 
 Use SQLAlchemy and Alembic for persistence, Pydantic for request validation,
-and Docker Compose for the API, reverse proxy, and PostgreSQL. Runtime versions
+and Docker Compose for the API. Runtime versions
 are pinned in `requirements.txt`. Keep backup storage credentials,
 database credentials, and Key X wrapping secrets outside the repository.
 Provision demo and test environments with distinct database, storage, and

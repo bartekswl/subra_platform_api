@@ -13,69 +13,17 @@ x-api-environment: &api-environment
   BLAZEAUDIT_RESERVATION_SECONDS: ${BLAZEAUDIT_RESERVATION_SECONDS:-3600}
 
 services:
-  db:
-    image: postgres:18
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: blazeaudit_db
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database admin password}
-      BLAZEAUDIT_MIGRATOR_PASSWORD: ${BLAZEAUDIT_MIGRATOR_PASSWORD:?Set the migration role password}
-      BLAZEAUDIT_RUNTIME_PASSWORD: ${BLAZEAUDIT_RUNTIME_PASSWORD:?Set the runtime role password}
-    volumes:
-      - postgres:/var/lib/postgresql
-      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/01-blazeaudit.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d blazeaudit_db"]
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    networks: [database]
-
   api:
     build: .
     restart: unless-stopped
+    network_mode: host
     environment: *api-environment
-    depends_on:
-      db:
-        condition: service_healthy
-    networks: [database, proxy]
 
   operator:
     build: .
     profiles: [operator]
+    network_mode: host
     entrypoint: ["python", "-m"]
     environment:
       <<: *api-environment
       MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set the migration database URL}
-    depends_on:
-      db:
-        condition: service_healthy
-    networks: [database, proxy]
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    environment:
-      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN:?Set the API hostname}
-    depends_on: [api]
-    ports: ["80:80", "443:443"]
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    networks:
-      proxy:
-        ipv4_address: 172.28.250.2
-
-networks:
-  database:
-    internal: true
-  proxy:
-    ipam:
-      config:
-        - subnet: 172.28.250.0/24
-
-volumes:
-  postgres:
-  caddy-data:
-  caddy-config:

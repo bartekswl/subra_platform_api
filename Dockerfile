@@ -7,4 +7,4 @@ COPY alembic.ini LICENSE ./
 COPY app ./app
 COPY design/blazeaudit ./design/blazeaudit
 USER 10001:10001
-CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "172.28.250.2", "--no-access-log"]
+CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", "--host", "127.0.0.1", "--port", "8000", "--forwarded-allow-ips", "127.0.0.1", "--no-access-log"]

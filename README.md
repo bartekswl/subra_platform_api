@@ -17,15 +17,14 @@ Copyright © 2026 SubraLab. All rights reserved. [Proprietary notice](LICENSE)
 ## Stack
 
 Python 3.13, FastAPI, Pydantic, SQLAlchemy, psycopg, Alembic, PostgreSQL 18,
-and private S3-compatible storage. Docker Compose runs the service, database,
-and Caddy reverse proxy on Linux.
+and private S3-compatible storage. Docker Compose runs the Python service on
+Linux. PostgreSQL and Caddy run directly on Ubuntu as system services.
 
 ## Getting started
 
 Create a local `.env` using [`.env.example`](.env.example) and follow the
-[setup guide](docs/setup.md) to migrate the database, provision the demo
-account, and start the service. Dev dependencies and test commands are in
-the same guide.
+[setup guide](docs/setup.md) to install PostgreSQL, provision the account, and
+start the service. The guide includes pgAdmin access and local test commands.
 
 ## Project structure
 

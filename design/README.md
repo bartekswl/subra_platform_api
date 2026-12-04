@@ -15,7 +15,7 @@ existing local key. Subsequent cloud requests use the device credential.
 | Persistence | PostgreSQL 18, SQLAlchemy 2, psycopg 3, Alembic | Relational data, transactions, connection pooling, and versioned migrations |
 | Backup storage | Private S3-compatible bucket, boto3 | Encrypted backup objects, checksums, and short-lived upload and download URLs |
 | Credentials | argon2-cffi and cryptography | Argon2id password verification and authenticated server-side wrapping of Key X |
-| Hosting | Docker Compose and Caddy on Linux | Local service stack and single-server deployment with HTTPS |
+| Hosting | Docker Compose, Ubuntu PostgreSQL, Ubuntu Caddy | API container with independent database and HTTPS services |
 | Tests | pytest and HTTPX | API contract and integration tests against PostgreSQL and S3-compatible storage |
 
 Use synchronous SQLAlchemy sessions and FastAPI's regular `def` handlers with
@@ -29,9 +29,10 @@ dependency versions when adding the Python project configuration.
 
 [The SQL schema](blazeaudit/schema.sql) defines the five tables in a
 `blazeaudit` schema inside `blazeaudit_db`. Local app storage remains SQLite.
-The PostgreSQL server hosts a separate database for each SubraLab product.
-The BlazeAudit module will own its Alembic migrations. The first migration
-implements this schema using a role separate from the runtime role.
+One PostgreSQL service on Ubuntu hosts a separate database for each
+SubraLab product. The BlazeAudit module owns its Alembic migrations, which
+use a role separate from the runtime role. A read-only database role exposes
+inspection views to pgAdmin over SSH.
 
 Use the account row as the lock for device enrollment, revocation, and device
 limit changes. Verify the password before taking the lock, then recheck the

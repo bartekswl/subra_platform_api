@@ -3,12 +3,10 @@
 ## Local configuration
 
 Copy `.env.example` to `.env` and fill in the settings for the demo
-environment. Use distinct PostgreSQL administrator, migration, and runtime
-passwords. For Compose, build both database URLs with the `postgresql+psycopg`
-scheme, host `db`, port `5432`, and database `blazeaudit_db`. Use the
-`blazeaudit_runtime` and `blazeaudit_migrator` roles and their matching
-passwords. Percent-encode any reserved characters in the URL passwords.
-Pass the migration URL to the operator service only.
+environment. The PostgreSQL setup command creates or reuses the migration
+and runtime passwords and writes their loopback database URLs. It checks
+both logins before saving the URLs. Pass the migration URL to the operator
+service only. Ubuntu administrators can use `sudo -u postgres psql`.
 Generate a separate wrapping key with `python -c "import secrets; print(secrets.token_hex(32))"`.
 Put it in the local configuration and keep a separate secure copy. Keep the
 wrapping key ID with that copy so wrapped account keys can be recovered.
@@ -24,7 +22,25 @@ the existing password and Key X at the terminal prompts. The API stores an
 Argon2id hash and an encrypted Key X. The raw values do not belong in the
 configuration file.
 
-## Docker Compose
+## PostgreSQL on Ubuntu
+
+Install PostgreSQL 18 as a system service. Run the following on the Vultr host:
+
+```sh
+sudo apt update
+sudo apt install -y postgresql-18
+sudo systemctl enable --now postgresql
+pg_lsclusters
+```
+
+Keep PostgreSQL on loopback port `5432`. In the project checkout, run
+`sudo python3 deploy/setup_postgres.py` to create `blazeaudit_db` and its
+roles or verify existing credentials. The command preserves other databases,
+the R2 credentials, and the wrapping key. To move an existing Docker database,
+back up and restore that database into the Ubuntu instance before switching
+the API. Retain the Docker volume until the restored data is verified.
+
+## API container
 
 On the Linux host, point the API hostname at the server so Caddy can obtain a
 certificate. Provision a private demo bucket. Enable block public access and
@@ -39,23 +55,54 @@ create-only PUTs and exposes SHA-256 checksums on HEAD requests.
 From the project directory, run:
 
 ```sh
-docker compose build api operator
-docker compose up -d db
-docker compose run --rm operator alembic upgrade head
-docker compose run --rm operator app.products.blazeaudit.admin provision demo@example.com --limit 2
-docker compose up -d api caddy
+docker compose --profile operator build api operator
+docker compose --profile operator run --rm operator alembic upgrade head
+docker compose --profile operator run --rm operator app.products.blazeaudit.admin provision demo@example.com --limit 2
+docker compose up -d api
+curl --fail http://127.0.0.1:8000/v1/blazeaudit/health
 ```
 
-Use the existing demo email in place of `demo@example.com`. Check
-`/v1/blazeaudit/health` on the configured HTTPS hostname. The contract is
-available at `/v1/blazeaudit/openapi.json`. Compose uses one API worker so its in-memory
-sign-in limits are shared by all requests. Keep the API and PostgreSQL ports
-internal. Caddy is the public entry point.
+Use the existing demo email in place of `demo@example.com`. The Linux API and
+operator containers share the host network so they can reach PostgreSQL on
+loopback. Uvicorn listens on loopback as well. Compose uses one API worker so
+its in-memory sign-in limits are shared by all requests.
+[Docker host networking](https://docs.docker.com/engine/network/drivers/host/)
 
-The role bootstrap runs on an empty PostgreSQL volume. On an existing shared
-instance, create `blazeaudit_db`, its migration and runtime roles, and its
-connect grants with the server administrator before running Alembic. Keep the
-same database boundary for future products.
+## Caddy on Ubuntu
+
+Install Caddy 2.10 or later from the upstream Caddy repository. Install
+`deploy/Caddyfile` as a site configuration for `api.subralab.net`. On a
+server with other sites, place it in the existing site import directory or
+add its site block to the existing configuration. Validate the combined
+configuration with `sudo caddy validate --config /etc/caddy/Caddyfile`
+and reload with `sudo systemctl reload caddy`.
+[Caddy installation](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)
+
+Check `/v1/blazeaudit/health` on the configured HTTPS hostname. The contract is
+available at `/v1/blazeaudit/openapi.json`. Caddy is the public entry point.
+
+## pgAdmin access
+
+On Vultr, set a password for the inspection role after applying migrations:
+
+```sh
+sudo -u postgres psql -X -d postgres -c '\password blazeaudit_reader'
+```
+
+On the Windows PC, open an SSH tunnel to the host:
+
+```powershell
+ssh -N -L 127.0.0.1:15432:127.0.0.1:5432 -i "$env:USERPROFILE\.ssh\id_ed25519_subralab" root@155.138.145.221
+```
+
+In pgAdmin, use host `127.0.0.1`, port `15432`, maintenance database
+`blazeaudit_db`, and username `blazeaudit_reader`. Use the password set in
+psql. The `blazeaudit_read` schema shows accounts, devices, and backup
+records. This role has read access to those views.
+
+Keep separate, encrypted off-server PostgreSQL backups and the wrapping key
+needed to recover existing Key X records. Establish a tested recovery process
+before storing live accounts.
 
 ## Operator commands
 
