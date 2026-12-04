@@ -4,16 +4,20 @@
 
 Copy `.env.example` to `.env` and fill in the settings for the demo
 environment. Use distinct PostgreSQL administrator, migration, and runtime
-passwords. Keep the migration URL out of the API service environment.
+passwords. For Compose, build both database URLs with the `postgresql+psycopg`
+scheme, host `db`, port `5432`, and database `blazeaudit_db`. Use the
+`blazeaudit_runtime` and `blazeaudit_migrator` roles and their matching
+passwords. Percent-encode any reserved characters in the URL passwords.
+Pass the migration URL to the operator service only.
 Generate a separate wrapping key with `python -c "import secrets; print(secrets.token_hex(32))"`.
 Put it in the local configuration and keep a separate secure copy. Keep the
 wrapping key ID with that copy so wrapped account keys can be recovered.
 
-Track `.env.example` and the source configuration. Store actual credentials,
-Key X material, and private certificates in an ignored `.env` or `secrets/`
-folder or inject them from the server's secret store. Keep database dumps and
-sample backup files beneath `local/`. Keep those files available to the
-operator separately from the Git repository.
+The tracked `.env.example` leaves deployment credentials blank. Store
+database and storage credentials, the wrapping key, and private certificates
+in an ignored `.env` or `secrets/` folder or inject them from the server's
+secret store. Keep database dumps and sample backup files beneath `local/`.
+Keep those files available to the operator separately from the repository.
 
 Use only synthetic inspection data and the existing demo account. Provision
 the existing password and Key X at the terminal prompts. The API stores an

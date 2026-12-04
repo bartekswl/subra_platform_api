@@ -15,9 +15,15 @@ dist/
 local/
 secrets/
 .aws/
+.git-credentials
+.netrc
+.pgpass
+pgpass.conf
 *.pem
 *.key
 *.p12
+*.pfx
+*.ppk
 *.dump
 *.pgdump
 *.sql.gz

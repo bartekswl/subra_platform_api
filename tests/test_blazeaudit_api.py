@@ -22,7 +22,7 @@ from app.products.blazeaudit.models import Transfer
 from app.products.blazeaudit.storage import BackupStorage
 
 BASE = "/v1/blazeaudit"
-PASSWORD = "isolated synthetic demo password"
+PASSWORD = secrets.token_urlsafe(32)
 
 
 class TestStorage:
@@ -165,7 +165,8 @@ def test_verified_encrypted_backup_can_be_downloaded_by_another_device(service):
 def test_s3_signs_required_headers_and_compares_provider_checksum():
     settings = Settings(_env_file=None, blazeaudit_database_url="unused",
                         blazeaudit_wrapping_key=secrets.token_hex(32), blazeaudit_s3_bucket="demo-test",
-                        blazeaudit_s3_access_key_id="local-test", blazeaudit_s3_secret_access_key="local-test")
+                        blazeaudit_s3_access_key_id=secrets.token_hex(16),
+                        blazeaudit_s3_secret_access_key=secrets.token_hex(32))
     storage = BackupStorage(settings)
     backup = {"object_key": "test/backup", "size_bytes": 4, "sha256": hashlib.sha256(b"demo").digest()}
     upload = storage.upload(backup, 60)
