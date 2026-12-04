@@ -1,0 +1,12 @@
+**
+!requirements.txt
+!alembic.ini
+!app/
+!app/**
+!design/
+!design/blazeaudit/
+!design/blazeaudit/schema.sql
+!design/blazeaudit/openapi.yaml
+!LICENSE
+**/__pycache__/
+**/*.py[cod]

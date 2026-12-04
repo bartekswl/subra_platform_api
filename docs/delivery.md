@@ -1,22 +1,19 @@
 # Implementation and testing
 
-## Build order
+## API and desktop integration
 
-1. Create the FastAPI app and the BlazeAudit module. Add a private PostgreSQL
-   connection, separate migration credentials, and the initial Alembic
-   migration for the reviewed data model.
-2. Build the management command to provision a demo account and key, set
-   its device limit, and list or deactivate devices. Build device sign-in and
-   verify that concurrent requests respect the configured limit.
-3. Add backup reservation, completion, history, and download. Test the
-   chosen object store's checksum and create-only guarantees before using
-   it for the demo.
-4. Connect BlazeAudit's main process. Reuse the current backup snapshot
+The Python service includes the initial Alembic migration, demo account
+management, sign-in and device enrollment, and the four backup operations.
+The [setup guide](setup.md) covers running the service and tests.
+
+1. Verify the storage provider's checksum and create-only guarantees using
+   the demo bucket.
+2. Connect BlazeAudit's main process. Reuse the current backup snapshot
    builder and restore flow, separating file dialogs from backup creation
    and inspection. Use the existing demo installer to set up the offline
    account on both PCs. Keep the device credential and Key X in the main
    process. Expose cloud actions and safe metadata to the renderer through IPC.
-5. Add sign-in, device usage, and online backup controls to the Database tab.
+3. Add sign-in, device usage, and online backup controls to the Database tab.
    Record the source, snapshot date, and restore time in local protected state
    after the restore finishes. Verify this metadata survives a subsequent
    restart and that failed restores preserve the previous record.

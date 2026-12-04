@@ -1,0 +1,81 @@
+x-api-environment: &api-environment
+  BLAZEAUDIT_DATABASE_URL: ${BLAZEAUDIT_DATABASE_URL:?Set the runtime database URL}
+  BLAZEAUDIT_WRAPPING_KEY: ${BLAZEAUDIT_WRAPPING_KEY:?Set the wrapping key}
+  BLAZEAUDIT_WRAPPING_KEY_ID: ${BLAZEAUDIT_WRAPPING_KEY_ID:-demo-v1}
+  BLAZEAUDIT_S3_BUCKET: ${BLAZEAUDIT_S3_BUCKET:?Set the private backup bucket}
+  BLAZEAUDIT_S3_REGION: ${BLAZEAUDIT_S3_REGION:-us-east-1}
+  BLAZEAUDIT_S3_ENDPOINT: ${BLAZEAUDIT_S3_ENDPOINT:-}
+  BLAZEAUDIT_S3_ACCESS_KEY_ID: ${BLAZEAUDIT_S3_ACCESS_KEY_ID:-}
+  BLAZEAUDIT_S3_SECRET_ACCESS_KEY: ${BLAZEAUDIT_S3_SECRET_ACCESS_KEY:-}
+  BLAZEAUDIT_MAX_BACKUP_BYTES: ${BLAZEAUDIT_MAX_BACKUP_BYTES:-268435456}
+  BLAZEAUDIT_MAX_PENDING_UPLOADS: ${BLAZEAUDIT_MAX_PENDING_UPLOADS:-5}
+  BLAZEAUDIT_URL_SECONDS: ${BLAZEAUDIT_URL_SECONDS:-300}
+  BLAZEAUDIT_RESERVATION_SECONDS: ${BLAZEAUDIT_RESERVATION_SECONDS:-3600}
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: blazeaudit_db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database admin password}
+      BLAZEAUDIT_MIGRATOR_PASSWORD: ${BLAZEAUDIT_MIGRATOR_PASSWORD:?Set the migration role password}
+      BLAZEAUDIT_RUNTIME_PASSWORD: ${BLAZEAUDIT_RUNTIME_PASSWORD:?Set the runtime role password}
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/01-blazeaudit.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d blazeaudit_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [database]
+
+  api:
+    build: .
+    restart: unless-stopped
+    environment: *api-environment
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [database, proxy]
+
+  operator:
+    build: .
+    profiles: [operator]
+    entrypoint: ["python", "-m"]
+    environment:
+      <<: *api-environment
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set the migration database URL}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [database, proxy]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      PLATFORM_DOMAIN: ${PLATFORM_DOMAIN:?Set the API hostname}
+    depends_on: [api]
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      proxy:
+        ipv4_address: 172.28.250.2
+
+networks:
+  database:
+    internal: true
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.28.250.0/24
+
+volumes:
+  postgres:
+  caddy-data:
+  caddy-config:

@@ -15,8 +15,9 @@ BlazeAudit desktop -- short-lived HTTPS URL --> BlazeAudit backup bucket
 ```
 
 One PostgreSQL instance hosts separate databases. The initial database is
-`blazeaudit_db`. Put the schema definition and Alembic history for that database
-inside the BlazeAudit module. The runtime role has the data privileges it
+`blazeaudit_db`. The BlazeAudit module owns its Alembic history and the first
+migration uses the [initial SQL schema](../design/blazeaudit/schema.sql).
+The runtime role has the data privileges it
 needs and connects only to `blazeaudit_db`. Use a separate migration role for
 schema changes. Remove default `PUBLIC` connect grants on the product
 databases and grant access explicitly, including for future databases.
@@ -37,19 +38,22 @@ app/
   products/
     blazeaudit/
       router.py
-      accounts/
-      devices/
-      backups/
+      service.py
+      admin.py
+      devices.py
+      backups.py
+      storage.py
       migrations/
 tests/
-  blazeaudit/
+deploy/
+design/
 docs/
 local/                     # Ignored work notes and fixtures
 ```
 
 Use SQLAlchemy and Alembic for persistence, Pydantic for request validation,
-and Docker Compose for the API, reverse proxy, and PostgreSQL. Select and pin
-versions at the start of implementation. Keep backup storage credentials,
+and Docker Compose for the API, reverse proxy, and PostgreSQL. Runtime versions
+are pinned in `requirements.txt`. Keep backup storage credentials,
 database credentials, and Key X wrapping secrets outside the repository.
 Provision demo and test environments with distinct database, storage, and
 wrapping credentials.

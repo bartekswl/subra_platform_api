@@ -4,6 +4,10 @@ All paths below start with `/v1/blazeaudit`. Use HTTPS and JSON for API
 requests. Use UTC timestamps in ISO 8601 format. Transfer backup bytes
 directly between the desktop and the private object store.
 
+The running service serves its OpenAPI contract at
+`/v1/blazeaudit/openapi.json`. The source contract is in
+[`design/blazeaudit/openapi.yaml`](../design/blazeaudit/openapi.yaml).
+
 | Method and path | Request | Result |
 | --- | --- | --- |
 | `GET /health` | None | Service availability. No account data or configuration. |

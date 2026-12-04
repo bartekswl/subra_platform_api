@@ -5,6 +5,41 @@ first product. The first release lets a preconfigured demo account sign in on
 authorized devices and upload or restore encrypted backups. BlazeAudit also
 supports local backup and restore while offline.
 
+Copyright © 2026 SubraLab. All rights reserved. [Proprietary notice](LICENSE)
+
+## Features
+
+- Preconfigured demo account sign-in with enrollment and revocation for individual devices.
+- Device allowance enforced in PostgreSQL during enrollment.
+- Private encrypted backup uploads, verified completion, history, and authorized download.
+- Separate routes, database credentials, migrations, and storage policy for each product.
+
+## Stack
+
+Python 3.13, FastAPI, Pydantic, SQLAlchemy, psycopg, Alembic, PostgreSQL 18,
+and private S3-compatible storage. Docker Compose runs the service, database,
+and Caddy reverse proxy on Linux.
+
+## Getting started
+
+Create a local `.env` using [`.env.example`](.env.example) and follow the
+[setup guide](docs/setup.md) to migrate the database, provision the demo
+account, and start the service. Dev dependencies and test commands are in
+the same guide.
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `app/main.py` | FastAPI application factory |
+| `app/products/blazeaudit/` | BlazeAudit routes, credentials, devices, backups, and operator commands |
+| `app/products/blazeaudit/migrations/` | BlazeAudit database migrations |
+| `deploy/` | PostgreSQL role bootstrap and Caddy configuration |
+| `design/` | Technical design, SQL schema, and OpenAPI contract |
+| `tests/` | API and integration checks |
+
+## Documentation
+
 | Design | Purpose |
 | --- | --- |
 | [BlazeAudit demo backups](docs/blazeaudit-backups.md) | User flows, device limits, scope, and acceptance criteria |
