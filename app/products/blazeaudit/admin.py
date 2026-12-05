@@ -10,6 +10,7 @@ from app.config import MigrationSettings, Settings
 from app.db import audit, connect, execute, find
 from app.errors import ApiError
 
+from .backups import cleanup_expired
 from .credentials import KeyWrapper, passwords
 from .devices import account_count
 from .storage import BackupStorage
@@ -77,21 +78,6 @@ def manage_account(engine, args):
             """, status=args.status, id=account_id)
         audit(connection, account_id=account_id, device_id=device_id,
               action=args.command.replace("-", "_"), request_id=uuid4())
-
-
-def cleanup_expired(engine, storage):
-    with engine.begin() as connection:
-        execute(connection, """
-            UPDATE blazeaudit.backups SET status = 'expired'
-            WHERE status = 'pending' AND expires_at <= clock_timestamp()
-        """)
-        objects = execute(connection, """
-            SELECT object_key FROM blazeaudit.backups
-            WHERE status = 'expired' AND expires_at < clock_timestamp() - interval '1 hour'
-        """).scalars().all()
-    for object_key in objects:
-        storage.delete(object_key)
-    return len(objects)
 
 
 def positive_limit(value):

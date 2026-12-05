@@ -20,14 +20,43 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Health' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /sessions/challenge:
+    post:
+      operationId: getEnrollmentChallenge
+      summary: Issue a short-lived Key X challenge for a proposed installation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, installation_id]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                installation_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: A challenge bound to the email, installation UUID, and bearer credential.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [challenge]
+                properties:
+                  challenge: { $ref: '#/components/schemas/ChallengeToken' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /sessions:
     post:
       operationId: signIn
       summary: Sign in and register an authorized installation
       description: >-
         Send the proposed installation credential as a bearer token. The account password
-        authenticates this request. If the installation and credential are already registered
-        and active, a successful sign-in reuses the device slot. Key X is returned only by this route.
+        and a valid proof of Key X authorize enrollment. An active installation can
+        reuse its slot with the same credential and a fresh challenge.
       requestBody:
         required: true
         content:
@@ -40,7 +69,7 @@ paths:
             Cache-Control: { schema: { type: string, const: no-store } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Session' }
+              schema: { $ref: '#/components/schemas/AccountDetails' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Inactive' }
         '409':
@@ -111,6 +140,36 @@ paths:
         '409': { $ref: '#/components/responses/BackupConflict' }
         '422': { $ref: '#/components/responses/InvalidRequest' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      operationId: updateBackupNote
+      summary: Update the note on a ready backup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BackupNote' }
+      responses:
+        '200':
+          description: The updated backup.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadyBackup' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '404': { $ref: '#/components/responses/BackupNotFound' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      operationId: removeBackup
+      summary: Remove a backup from the account and queue object deletion
+      responses:
+        '204':
+          description: The backup is removed from history and unavailable for new downloads.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Inactive' }
+        '404': { $ref: '#/components/responses/BackupNotFound' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /backups/{backup_id}/complete:
     parameters:
@@ -208,15 +267,20 @@ components:
       required: [status]
       properties:
         status: { type: string, const: ok }
+    ChallengeToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{96}$'
     SignInRequest:
       type: object
       additionalProperties: false
-      required: [email, password, installation_id, device_name]
+      required: [email, password, installation_id, device_name, challenge, proof]
       properties:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 1, maxLength: 1024, writeOnly: true }
         installation_id: { type: string, format: uuid }
         device_name: { type: string, minLength: 1, maxLength: 120 }
+        challenge: { $ref: '#/components/schemas/ChallengeToken' }
+        proof: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
     AccountSummary:
       type: object
       additionalProperties: false
@@ -242,22 +306,6 @@ components:
       properties:
         id: { type: string, format: uuid }
         fingerprint: { $ref: '#/components/schemas/Sha256' }
-    EnrollmentKey:
-      type: object
-      additionalProperties: false
-      required: [id, fingerprint, key_x]
-      properties:
-        id: { type: string, format: uuid }
-        fingerprint: { $ref: '#/components/schemas/Sha256' }
-        key_x: { type: string, pattern: '^[0-9a-f]{64}$', description: Sensitive Key X encoded as lowercase hex. }
-    Session:
-      type: object
-      additionalProperties: false
-      required: [account, device, key]
-      properties:
-        account: { $ref: '#/components/schemas/AccountSummary' }
-        device: { $ref: '#/components/schemas/Device' }
-        key: { $ref: '#/components/schemas/EnrollmentKey' }
     AccountDetails:
       type: object
       additionalProperties: false
@@ -269,6 +317,15 @@ components:
     Sha256:
       type: string
       pattern: '^[0-9a-f]{64}$'
+    BackupDescription:
+      type: [string, 'null']
+      maxLength: 500
+    BackupNote:
+      type: object
+      additionalProperties: false
+      required: [description]
+      properties:
+        description: { $ref: '#/components/schemas/BackupDescription' }
     BackupReservation:
       type: object
       additionalProperties: false
@@ -279,10 +336,11 @@ components:
         snapshot_at: { type: string, format: date-time }
         size_bytes: { type: integer, minimum: 1, maximum: 5000000000 }
         sha256: { $ref: '#/components/schemas/Sha256' }
+        description: { $ref: '#/components/schemas/BackupDescription' }
     ReadyBackup:
       type: object
       additionalProperties: false
-      required: [id, key_id, status, format_version, snapshot_at, size_bytes, sha256, ready_at]
+      required: [id, key_id, status, format_version, snapshot_at, size_bytes, sha256, ready_at, description, source_device_name]
       properties:
         id: { type: string, format: uuid }
         key_id: { type: string, format: uuid }
@@ -292,6 +350,8 @@ components:
         size_bytes: { type: integer, minimum: 1, maximum: 5000000000 }
         sha256: { $ref: '#/components/schemas/Sha256' }
         ready_at: { type: string, format: date-time }
+        description: { $ref: '#/components/schemas/BackupDescription' }
+        source_device_name: { type: string, minLength: 1, maxLength: 120 }
     PendingUpload:
       type: object
       additionalProperties: false

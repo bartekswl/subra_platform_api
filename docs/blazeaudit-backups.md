@@ -16,7 +16,7 @@ Use synthetic inspections, company details, and assets in this environment.
    existing Key X. A registered device authenticated with its existing
    credential uses its current slot. Each account shows active devices and
    the allowed total.
-4. BlazeAudit verifies that the returned key matches the local demo Key X
+4. BlazeAudit verifies the returned fingerprint matches the local Key X
    before linking or restoring. The installed demo account provides local
    access on both PCs. The online sign-in registers the device for cloud access.
 
@@ -32,6 +32,13 @@ uses a new slot.
 - **Back up online** creates a fresh encrypted snapshot in BlazeAudit, uploads
   it, and shows success after the API confirms storage. Interrupted uploads
   stay out of the restore list.
+- **Show backups** loads the account history on demand. Opening the Database
+  tab leaves the desktop offline. The list shows the machine that created
+  each backup along with the snapshot and upload dates. Notes can be added when
+  uploading or edited later. Removing a backup hides it immediately and
+  queues deletion of its storage object after the upload window and grace period.
+- The API stores device registration and last sign-in dates. Operators can
+  inspect active and revoked entries through the database or device command.
 - **Restore online backup** shows the account's available backups, with the
   date the snapshot was created. BlazeAudit downloads and verifies the file
   before showing the existing restore preview and confirmation.

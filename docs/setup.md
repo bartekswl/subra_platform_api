@@ -45,9 +45,8 @@ the API. Retain the Docker volume until the restored data is verified.
 On the Linux host, point the API hostname at the server so Caddy can obtain a
 certificate. Provision a private demo bucket. Enable block public access and
 provide the API with credentials scoped to that bucket. The API needs
-`s3:PutObject`, `s3:GetObject`, and `s3:ListBucket` on the isolated demo
-bucket and its objects. Use a separate operator identity with
-`s3:DeleteObject` for cleanup. Confirm the provider supports signed
+`s3:PutObject`, `s3:GetObject`, `s3:ListBucket`, and `s3:DeleteObject`
+on the backup bucket and its objects. Confirm the provider supports signed
 create-only PUTs and exposes SHA-256 checksums on HEAD requests.
 [S3 PUT](https://docs.aws.amazon.com/AmazonS3/latest/API/API_PutObject.html) ·
 [S3 HEAD](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)
@@ -57,7 +56,7 @@ From the project directory, run:
 ```sh
 docker compose --profile operator build api operator
 docker compose --profile operator run --rm operator alembic upgrade head
-docker compose --profile operator run --rm operator app.products.blazeaudit.admin provision demo@example.com --limit 2
+docker compose --profile operator run --rm operator app.products.blazeaudit.admin provision demo@example.com --limit 5
 docker compose up -d api
 curl --fail http://127.0.0.1:8000/v1/blazeaudit/health
 ```
@@ -113,10 +112,10 @@ docker compose run --rm operator app.products.blazeaudit.admin set-device-limit 
 docker compose run --rm operator app.products.blazeaudit.admin set-status demo@example.com suspended
 ```
 
-Run `cleanup-expired` periodically with the cleanup identity. It expires
-abandoned reservations and retries deletion after a one-hour grace period.
-Pass the operator's S3 credentials in the job environment using the
-`BLAZEAUDIT_S3_` settings. This job leaves completed backups intact.
+The API checks for abandoned and removed backups every five minutes. It
+waits until the upload reservation and a one-hour grace period have elapsed
+before deleting the object. The `cleanup-expired` operator command runs the
+same check on demand. Completed backups remain available until removed.
 
 ## Local development and tests
 

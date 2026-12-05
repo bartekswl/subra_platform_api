@@ -2,23 +2,22 @@
 
 ## Account and device credentials
 
-Provision the demo account from the server's management command. Keep the
-demo password and existing demo Key X in deployment secrets. The server
-stores an Argon2id password hash and a digest of each random device
-credential. Rate-limit sign-in by account and source, and avoid logging
-request bodies or credential headers on these routes.
+Provision accounts from the server's management command. The server stores
+an Argon2id password hash and a digest of each random device credential.
+Sign-in and challenge issuance are rate-limited by account and source. Keep
+request bodies and credential headers out of logs.
 [Argon2 guidance](https://www.rfc-editor.org/rfc/rfc9106.html#section-4)
 
 Electron keeps the device credential in its main process and protects it
 with Windows DPAPI through Electron's safe storage. Each cloud request
-checks device status, account status, and key identity. A device credential
-can authorize backup operations. Retrieving Key X requires account
-authentication. Deactivation blocks new cloud requests. An already issued
-storage URL can remain usable until it expires, so keep its lifetime short.
+checks the enrollment proof status, device status, account status, and key
+identity. A valid bearer credential authorizes backup operations until
+revoked. Deactivation blocks new cloud requests. An already issued storage
+URL can remain usable until it expires, so keep its lifetime short.
 
-The demo credentials and Key X are shared among demo installations. Use a
-separate demo environment with synthetic data only. Keep production
-accounts, storage, and secrets outside this environment.
+The tester installer carries a shared credential fixture. Use that account
+with synthetic data only. Provision production accounts with independently
+generated keys and passwords.
 
 ## Key X
 
@@ -26,12 +25,17 @@ Import the demo's existing 32-byte Key X through the provisioning command
 so it can open existing data. Wrap it on the server with authenticated
 encryption and a separately managed wrapping key. Bind the wrapping
 operation to the account and key IDs, record the wrapping key ID, and back
-up the wrapping secret separately from PostgreSQL. A verified sign-in on an
-authorized device returns the same Key X over HTTPS. Exclude that response
-from caches and logs.
+up the wrapping secret separately from PostgreSQL. The application needs the
+account's existing Key X before enrollment. It sends a proof for a two-minute
+server challenge bound to the account email, installation UUID, and bearer
+credential. The API verifies the proof against that account's wrapped key
+and records successful use of the challenge in PostgreSQL. The signing
+response includes a key ID and SHA-256 fingerprint. Raw Key X stays outside
+the public protocol.
+[Proof-of-possession replay prevention](https://www.rfc-editor.org/rfc/rfc9449.html#section-11.1)
 
 Desktop sign-in checks the returned key's fingerprint and compares it with
-the existing local Key X when one exists. A mismatch stops linking and
+the existing local Key X. A mismatch stops linking and
 leaves local data readable under its original key. Keep the existing local
 manifest fingerprint format. The API's full fingerprint and stable key ID
 are separate fields. Key X is used locally for the database and backup.

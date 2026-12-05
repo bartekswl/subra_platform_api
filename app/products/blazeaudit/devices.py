@@ -4,7 +4,8 @@ from app.db import audit, execute, find
 from app.errors import ApiError, invalid_credentials, temporarily_unavailable
 
 from .credentials import dummy_password_hash, verify_password
-from .models import AccountDetails, AccountSummary, Device, EnrollmentKey, KeyIdentity, Session
+from .enrollment import consume_challenge, verify_key_proof
+from .models import AccountDetails, AccountSummary, Device, KeyIdentity
 
 
 def inactive():
@@ -40,7 +41,7 @@ def require_active(connection, digest, *, write=False):
     account = lock_account(connection, account_id, write=write)
     device = find(connection, "SELECT * FROM blazeaudit.devices WHERE credential_digest = :digest",
                   digest=digest)
-    if account is None or device is None:
+    if account is None or device is None or device["key_verified_at"] is None:
         raise invalid_credentials()
     key = account_key(connection, account_id)
     if account["status"] != "active" or device["status"] != "active" or key is None or device["key_id"] != key["id"]:
@@ -63,7 +64,7 @@ def account_details(connection, account, device, key):
     )
 
 
-def sign_in(engine, wrapper, payload, digest, request_id):
+def sign_in(engine, wrapper, payload, digest, expires_at, request_id):
     with engine.connect() as connection:
         initial = find(connection, """
             SELECT id, password_hash FROM blazeaudit.accounts
@@ -78,11 +79,13 @@ def sign_in(engine, wrapper, payload, digest, request_id):
         if (account is None or account["email_normalized"] != payload.email.lower()
                 or account["password_hash"] != encoded):
             raise invalid_credentials()
-        if account["status"] != "active":
-            raise inactive()
         key = account_key(connection, account["id"])
         if key is None:
             raise temporarily_unavailable()
+        verify_key_proof(payload, wrapper.unwrap(key))
+        if account["status"] != "active":
+            raise inactive()
+        consume_challenge(connection, payload.challenge, expires_at)
 
         device = find(connection, """
             SELECT * FROM blazeaudit.devices WHERE account_id = :account_id AND installation_id = :installation
@@ -93,7 +96,8 @@ def sign_in(engine, wrapper, payload, digest, request_id):
             if device["status"] != "active" or device["key_id"] != key["id"]:
                 raise inactive()
             device = find(connection, """
-                UPDATE blazeaudit.devices SET last_seen_at = now(), display_name = :name
+                UPDATE blazeaudit.devices SET last_seen_at = now(), display_name = :name,
+                    key_verified_at = now()
                 WHERE id = :id RETURNING *
             """, id=device["id"], name=payload.device_name)
         else:
@@ -103,20 +107,17 @@ def sign_in(engine, wrapper, payload, digest, request_id):
                                active_device_count=count, max_active_devices=account["max_active_devices"])
             device = find(connection, """
                 INSERT INTO blazeaudit.devices
-                    (account_id, key_id, installation_id, credential_digest, display_name)
-                VALUES (:account_id, :key_id, :installation, :digest, :name)
+                    (account_id, key_id, installation_id, credential_digest, display_name, key_verified_at)
+                VALUES (:account_id, :key_id, :installation, :digest, :name, now())
                 ON CONFLICT (credential_digest) DO NOTHING RETURNING *
             """, account_id=account["id"], key_id=key["id"], installation=payload.installation_id,
                 digest=digest, name=payload.device_name)
             if device is None:
                 raise installation_conflict()
 
-        details = account_details(connection, account, device, key)
-        raw_key = wrapper.unwrap(key)
         audit(connection, account_id=account["id"], device_id=device["id"], action="sign_in",
               request_id=request_id)
-        return Session(account=details.account, device=details.device,
-                       key=EnrollmentKey(**details.key.model_dump(), key_x=raw_key.hex()))
+        return account_details(connection, account, device, key)
 
 
 def installation_conflict():

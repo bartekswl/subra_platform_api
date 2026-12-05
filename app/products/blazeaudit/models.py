@@ -2,21 +2,32 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, SecretStr, StringConstraints, field_validator
 
 Digest = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+ChallengeToken = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{96}$")]
 DeviceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+BackupDescription = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class SignInRequest(Payload):
+class ChallengeRequest(Payload):
     email: EmailStr = Field(max_length=254)
-    password: SecretStr = Field(min_length=1, max_length=1024)
     installation_id: UUID
+
+
+class EnrollmentChallenge(Payload):
+    challenge: ChallengeToken
+
+
+class SignInRequest(ChallengeRequest):
+    password: SecretStr = Field(min_length=1, max_length=1024)
     device_name: DeviceName
+    challenge: ChallengeToken
+    proof: Digest
 
 
 class AccountSummary(Payload):
@@ -38,21 +49,23 @@ class KeyIdentity(Payload):
     fingerprint: Digest
 
 
-class EnrollmentKey(KeyIdentity):
-    key_x: Digest
-
-
 class AccountDetails(Payload):
     account: AccountSummary
     device: Device
     key: KeyIdentity
 
 
-class Session(AccountDetails):
-    key: EnrollmentKey
+class BackupNote(Payload):
+    description: BackupDescription | None
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def normalize_blank(cls, value):
+        return None if isinstance(value, str) and not value.strip() else value
 
 
-class BackupReservation(Payload):
+class BackupReservation(BackupNote):
+    description: BackupDescription | None = None
     key_id: UUID
     format_version: Literal[2]
     snapshot_at: AwareDatetime
@@ -64,6 +77,7 @@ class ReadyBackup(BackupReservation):
     id: UUID
     status: Literal["ready"] = "ready"
     ready_at: datetime
+    source_device_name: DeviceName
 
 
 class Transfer(Payload):
